@@ -270,13 +270,26 @@ export function mapBalanceSheetRow(row: Record<string, string>, partners: {id: s
 
 function formatDate(dateStr: string): string {
   if (!dateStr) return new Date().toISOString();
-  // Expecting DD.MM.YYYY
-  const parts = dateStr.split('.');
-  if (parts.length === 3) {
-    const d = new Date(parseInt(parts[2]), parseInt(parts[1]) - 1, parseInt(parts[0]));
-    return d.toISOString();
+  const trimmed = dateStr.trim();
+
+  // Support DD.MM.YYYY, DD-MM-YYYY, and DD/MM/YYYY
+  const dmyMatch = trimmed.match(/^(\d{1,2})[.\-/](\d{1,2})[.\-/](\d{4})$/);
+  if (dmyMatch) {
+    const day = parseInt(dmyMatch[1], 10);
+    const month = parseInt(dmyMatch[2], 10) - 1;
+    const year = parseInt(dmyMatch[3], 10);
+    const d = new Date(year, month, day);
+    if (!isNaN(d.getTime())) {
+      return d.toISOString();
+    }
   }
-  return new Date(dateStr).toISOString();
+
+  const parsed = new Date(trimmed);
+  if (!isNaN(parsed.getTime())) {
+    return parsed.toISOString();
+  }
+
+  return new Date().toISOString();
 }
 
 /**
