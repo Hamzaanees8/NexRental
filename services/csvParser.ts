@@ -80,9 +80,12 @@ export function parseCSV(csvText: string): Record<string, string>[] {
 
   return data.map(row => {
     const obj: Record<string, string> = {};
+    const headerCounts: Record<string, number> = {};
     headers.forEach((header, index) => {
       if (header) {
-        obj[header] = row[index] || '';
+        headerCounts[header] = (headerCounts[header] || 0) + 1;
+        const key = headerCounts[header] > 1 ? `${header}_${headerCounts[header]}` : header;
+        obj[key] = row[index] || '';
       }
     });
     return obj;
@@ -134,40 +137,74 @@ export function classifyCSV(headers: string[]): CSVType {
   return CSVType.Unknown;
 }
 
+function parseNum(val?: string): number {
+  if (!val) return 0;
+  const cleaned = val.replace(/,/g, '').trim();
+  const n = parseFloat(cleaned);
+  return isNaN(n) ? 0 : n;
+}
+
+export function isNAValue(val?: string): boolean {
+  if (!val) return true;
+  const v = val.trim().toLowerCase();
+  return v === '' || v === 'na' || v === 'n/a' || v === '-';
+}
+
+export function cleanPhone(phone?: string): string {
+  if (!phone) return '';
+  return phone.replace(/^'+/, '').trim();
+}
+
 /**
  * Maps a row from the Monthly Rides CSV to a Rental or MaintenanceRecord.
  */
-export function mapMonthlyRideRow(row: Record<string, string>, vehicleId: string, customerId?: string, driverId?: string): Rental | MaintenanceRecord | null {
-  // Strict Validation: A valid ride row MUST have a Date and either a Tour Price or a Note/Address
+export function mapMonthlyRideRow(row: Record<string, string>, vehicleId?: string, customerId?: string, driverId?: string): Rental | MaintenanceRecord | null {
+  // Strict Validation: A valid ride row MUST have a Date
   if (!row['Date'] || row['Date'].toLowerCase() === 'date') return null;
 
-  const tourPrice = parseFloat(row['Tour Price'] || '0');
-  const profit = parseFloat(row['Profit'] || '0');
+  const tourPrice = parseNum(row['Tour Price']);
+  const profit = parseNum(row['Profit']);
+  const fuelCost = parseNum(row['Petrol']);
+  const tollCost = parseNum(row['Mtag']);
+  const driverAllowance = parseNum(row['Driver_2'] ?? row['Driver Allowance']);
+  const otherExpenses = parseNum(row['Wash']) + parseNum(row['Others']);
   const date = formatDate(row['Date']);
 
-  // If Tour Price is empty or 0, and there's notes (Address col often contains notes in the sample)
-  if (tourPrice === 0 && (row['Address'] || row['Notes'] || row['Others'] || row['Destination'])) {
-    const notes = row['Address'] || row['Notes'] || row['Others'] || row['Destination'];
+  // If Tour Price is empty or 0, and there's notes or an expense, record as Maintenance/Expense
+  if (tourPrice === 0 && (row['Address'] || row['Notes'] || row['Others'] || row['Destination'] || otherExpenses > 0 || fuelCost > 0)) {
+    const notes = [row['Notes'], row['Address'], row['Destination']].filter(Boolean).join(' - ') || 'Expense';
+    const lowerNotes = notes.toLowerCase();
     let type = MaintenanceType.Other;
 
-    // Detect Challan
-    if (notes.toLowerCase().includes('challan')) {
-      type = MaintenanceType.Other; // Could add a specific 'Fine' or 'Challan' type if it existed
+    if (lowerNotes.includes('oil') && lowerNotes.includes('gear')) {
+      type = MaintenanceType.GearOil;
+    } else if (lowerNotes.includes('oil')) {
+      type = MaintenanceType.EngineOil;
+    } else if (lowerNotes.includes('tuning')) {
+      type = MaintenanceType.Tuning;
+    } else if (lowerNotes.includes('tyre') || lowerNotes.includes('tire')) {
+      type = MaintenanceType.TyreChange;
     }
+
+    const cost = Math.abs(profit) || (otherExpenses + fuelCost + driverAllowance);
+    if (cost === 0 && !row['Notes'] && !row['Address']) return null;
 
     return {
       id: crypto.randomUUID(),
       tenant_id: TENANT_ID,
-      vehicle_id: vehicleId,
-      type: type,
-      cost: Math.abs(profit), // In the sample, expenses have negative profit
-      date: date,
-      notes: notes,
-      odometer: parseFloat(row['Start'] || '0')
+      vehicle_id: vehicleId || '',
+      type,
+      cost,
+      date,
+      notes,
+      odometer: parseNum(row['Start']) || undefined
     };
   }
 
   if (tourPrice === 0) return null;
+
+  const isSelfDrive = !isNAValue(row['Self']);
+  const netProfit = row['Profit'] ? profit : tourPrice - (fuelCost + tollCost + driverAllowance + otherExpenses);
 
   return {
     id: crypto.randomUUID(),
@@ -175,18 +212,21 @@ export function mapMonthlyRideRow(row: Record<string, string>, vehicleId: string
     vehicle_id: vehicleId,
     customer_id: customerId,
     driver_id: driverId,
-    rental_type: row['Self'] ? RentalType.SelfDrive : RentalType.WithDriver,
+    rental_type: isSelfDrive ? RentalType.SelfDrive : RentalType.WithDriver,
     status: RentalStatus.Settled,
     start_time: date,
     end_time: formatDate(row['End Date'] || row['Date']),
-    odometer_start: parseFloat(row['Start'] || '0'),
-    odometer_end: parseFloat(row['Stop'] || '0'),
+    odometer_start: parseNum(row['Start']) || undefined,
+    odometer_end: parseNum(row['Stop']) || undefined,
+    destination: row['Destination']?.trim() || undefined,
+    self_drive_name: isSelfDrive ? row['Self'].trim() : undefined,
+    inspection_notes: row['Notes']?.trim() || undefined,
     rent_amount: tourPrice,
-    fuel_cost: parseFloat(row['Petrol'] || '0'),
-    toll_cost: parseFloat(row['Mtag'] || '0'),
-    driver_allowance: parseFloat(row['Driver'] || '0'),
-    other_expenses: parseFloat(row['Wash'] || '0') + parseFloat(row['Others'] || '0'),
-    net_profit: parseFloat(row['Profit'] || '0'),
+    fuel_cost: fuelCost,
+    toll_cost: tollCost,
+    driver_allowance: driverAllowance,
+    other_expenses: otherExpenses,
+    net_profit: netProfit,
   };
 }
 
@@ -305,11 +345,12 @@ export function resolveVehicle(plate: string, vehicles: Vehicle[]): Vehicle | nu
  * Resolves a customer by name or phone.
  */
 export function resolveCustomer(name: string, phone: string, customers: Customer[]): Customer | null {
-  if (!name && !phone) return null;
-  const normalizedPhone = phone?.replace(/\D/g, '');
+  const cleanName = isNAValue(name) ? '' : name.trim();
+  const normalizedPhone = cleanPhone(phone).replace(/\D/g, '');
+  if (!cleanName && !normalizedPhone) return null;
   return customers.find(c =>
-    (name && c.name.toLowerCase() === name.toLowerCase()) ||
-    (normalizedPhone && c.phone.replace(/\D/g, '').includes(normalizedPhone))
+    (cleanName && c.name.toLowerCase() === cleanName.toLowerCase()) ||
+    (normalizedPhone && c.phone && c.phone.replace(/\D/g, '').includes(normalizedPhone))
   ) || null;
 }
 
@@ -317,6 +358,7 @@ export function resolveCustomer(name: string, phone: string, customers: Customer
  * Resolves a driver by name.
  */
 export function resolveDriver(name: string, drivers: Driver[]): Driver | null {
-  if (!name || name.toLowerCase() === 'na') return null;
-  return drivers.find(d => d.name.toLowerCase() === name.toLowerCase()) || null;
+  if (isNAValue(name) || /^\d+$/.test(name.trim())) return null;
+  const cleanName = name.trim().toLowerCase();
+  return drivers.find(d => d.name.toLowerCase() === cleanName) || null;
 }

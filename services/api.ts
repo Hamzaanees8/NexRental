@@ -1360,12 +1360,16 @@ export const bulkCreateRentals = async (rentals: Omit<Rental, "id" | "tenant_id"
   // To prevent duplicates, we can't easily use upsert with arbitrary columns without unique constraints in DB.
   // We'll perform a check for each rental before inserting.
   // For better performance, we'll fetch existing rentals for the involved vehicles.
-  const vehicleIds = Array.from(new Set(rentals.map(r => r.vehicle_id)));
-  const { data: existing } = await supabase
-    .from("rentals")
-    .select("vehicle_id, start_time, odometer_start")
-    .in("vehicle_id", vehicleIds)
-    .eq("tenant_id", TENANT_ID);
+  const vehicleIds = Array.from(new Set(rentals.map(r => r.vehicle_id).filter(Boolean))) as string[];
+  let existing: any[] = [];
+  if (vehicleIds.length > 0) {
+    const { data } = await supabase
+      .from("rentals")
+      .select("vehicle_id, start_time, odometer_start")
+      .in("vehicle_id", vehicleIds)
+      .eq("tenant_id", TENANT_ID);
+    existing = data || [];
+  }
 
   const existingMap = new Set(existing?.map(e => `${e.vehicle_id}|${e.start_time}|${e.odometer_start}`) || []);
 
@@ -1382,12 +1386,16 @@ export const bulkCreateRentals = async (rentals: Omit<Rental, "id" | "tenant_id"
 };
 
 export const bulkCreateMaintenance = async (records: Omit<MaintenanceRecord, "id" | "tenant_id">[]): Promise<MaintenanceRecord[]> => {
-  const vehicleIds = Array.from(new Set(records.map(r => r.vehicle_id)));
-  const { data: existing } = await supabase
-    .from("maintenance_records")
-    .select("vehicle_id, date, type, odometer")
-    .in("vehicle_id", vehicleIds)
-    .eq("tenant_id", TENANT_ID);
+  const vehicleIds = Array.from(new Set(records.map(r => r.vehicle_id).filter(Boolean))) as string[];
+  let existing: any[] = [];
+  if (vehicleIds.length > 0) {
+    const { data } = await supabase
+      .from("maintenance_records")
+      .select("vehicle_id, date, type, odometer")
+      .in("vehicle_id", vehicleIds)
+      .eq("tenant_id", TENANT_ID);
+    existing = data || [];
+  }
 
   const existingMap = new Set(existing?.map(e => `${e.vehicle_id}|${e.date}|${e.type}|${e.odometer}`) || []);
 

@@ -122,7 +122,7 @@ export interface RideExpense {
 export interface Rental {
   id: string;
   tenant_id: string;
-  vehicle_id: string;
+  vehicle_id?: string;
   customer_id?: string;
   affiliated_id?: string;
   driver_id?: string; // Nullable if Self Drive

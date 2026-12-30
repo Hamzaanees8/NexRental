@@ -5,6 +5,8 @@ import {
   getCustomers,
   getDrivers,
   getPartners,
+  bulkCreateVehicles,
+  bulkCreateDrivers,
   bulkCreateRentals,
   bulkCreateMaintenance,
   bulkCreatePartnerTransactions,
@@ -14,10 +16,13 @@ import {
   resolveVehicle,
   resolveCustomer,
   resolveDriver,
+  isNAValue,
+  cleanPhone,
   mapMonthlyRideRow,
   mapEngineOilRow,
   mapBalanceSheetRow
 } from '../services/csvParser';
+import { VehicleStatus } from '../types';
 import { toast } from 'react-hot-toast';
 
 interface ImportFile {
@@ -64,36 +69,57 @@ const ImportView: React.FC = () => {
             const maintenanceToCreate: any[] = [];
 
             for (const row of rows) {
-              const vehicle = resolveVehicle(row['Car'], vehicles);
-              if (!vehicle) {
+              if (!row['Date'] || row['Date'].toLowerCase() === 'date') {
                 fileSkipped++;
                 continue;
               }
 
-              let customer = resolveCustomer(row['Name'], row['Contact'], customers);
-              if (!customer && row['Name']) {
-                // Auto-create customer if missing
-                customer = await bulkCreateCustomers([{
-                  name: row['Name'],
-                  phone: row['Contact'] || '0000000000',
+              // Auto-create Vehicle if Car plate is provided and not yet in DB
+              const carPlate = row['Car']?.trim();
+              let vehicle = carPlate ? resolveVehicle(carPlate, vehicles) : null;
+              if (!vehicle && carPlate && !isNAValue(carPlate)) {
+                vehicle = await bulkCreateVehicles([{
+                  license_plate: carPlate,
+                  type: 'Sedan',
+                  status: VehicleStatus.Active,
+                  last_maintenance_date: new Date().toISOString().split('T')[0],
                 }]).then(res => res[0]);
-                customers.push(customer);
+                if (vehicle) vehicles.push(vehicle);
               }
 
-              const driver = resolveDriver(row['Driver'], drivers);
-              const result = mapMonthlyRideRow(row, vehicle.id, customer?.id, driver?.id);
+              // Auto-create Customer even if only Name, Self name, or Contact phone is present
+              const rawName = !isNAValue(row['Name']) ? row['Name'].trim() : (!isNAValue(row['Self']) ? row['Self'].trim() : '');
+              const rawPhone = cleanPhone(row['Contact']);
+              let customer = resolveCustomer(rawName, rawPhone, customers);
+              if (!customer && (rawName || rawPhone)) {
+                customer = await bulkCreateCustomers([{
+                  name: rawName || rawPhone,
+                  phone: rawPhone || '',
+                }]).then(res => res[0]);
+                if (customer) customers.push(customer);
+              }
+
+              // Auto-create Driver if Driver name is present (and not NA/numeric)
+              const rawDriver = row['Driver']?.trim();
+              let driver = rawDriver ? resolveDriver(rawDriver, drivers) : null;
+              if (!driver && rawDriver && !isNAValue(rawDriver) && !/^\d+$/.test(rawDriver)) {
+                driver = await bulkCreateDrivers([{
+                  name: rawDriver,
+                  phone: '',
+                  license_no: '',
+                  status: 'Available',
+                }]).then(res => res[0]);
+                if (driver) drivers.push(driver);
+              }
+
+              const result = mapMonthlyRideRow(row, vehicle?.id, customer?.id, driver?.id);
 
               if (result && 'rental_type' in result) {
                 rentalsToCreate.push(result);
-              } else if (result) {
+              } else if (result && result.vehicle_id) {
                 maintenanceToCreate.push(result);
               } else {
                 fileSkipped++;
-                if (!row['Date'] || row['Date'].toLowerCase() === 'date') {
-                  // Probably a header repeat or footer
-                } else {
-                  allErrors.push(`Skipped row in ${files[i].file.name}: Missing critical data or invalid format.`);
-                }
               }
             }
 
