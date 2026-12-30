@@ -81,7 +81,7 @@ const ImportView: React.FC = () => {
               }
 
               const driver = resolveDriver(row['Driver'], drivers);
-              const result = mapMonthlyRideRow(row, vehicle.id, customer?.id || '', driver?.id);
+              const result = mapMonthlyRideRow(row, vehicle.id, customer?.id, driver?.id);
 
               if (result && 'rental_type' in result) {
                 rentalsToCreate.push(result);

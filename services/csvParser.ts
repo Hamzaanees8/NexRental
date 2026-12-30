@@ -137,7 +137,7 @@ export function classifyCSV(headers: string[]): CSVType {
 /**
  * Maps a row from the Monthly Rides CSV to a Rental or MaintenanceRecord.
  */
-export function mapMonthlyRideRow(row: Record<string, string>, vehicleId: string, customerId: string, driverId?: string): Rental | MaintenanceRecord | null {
+export function mapMonthlyRideRow(row: Record<string, string>, vehicleId: string, customerId?: string, driverId?: string): Rental | MaintenanceRecord | null {
   // Strict Validation: A valid ride row MUST have a Date and either a Tour Price or a Note/Address
   if (!row['Date'] || row['Date'].toLowerCase() === 'date') return null;
 
