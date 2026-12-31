@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import { getDrivers, createDriver, updateDriver, deleteDriver, uploadFile, getChallans } from '../services/api';
-import { Driver, Challan, ChallanStatus } from '../types';
+import { getDrivers, createDriver, updateDriver, deleteDriver, uploadFile, getChallans, getCustomers } from '../services/api';
+import { Driver, Challan, ChallanStatus, Customer, CustomerSource } from '../types';
 import { PlusIcon } from '../components/icons';
 import { formatCurrency } from '../constants';
 import { checkDocumentStatus } from '../services/expiryAlerts';
@@ -11,6 +11,7 @@ import ImagePreviewModal from '../components/ImagePreviewModal';
 const DriversView: React.FC = () => {
     const [drivers, setDrivers] = useState<Driver[]>([]);
     const [challans, setChallans] = useState<Challan[]>([]);
+    const [affiliates, setAffiliates] = useState<Customer[]>([]);
     const [loading, setLoading] = useState(true);
     const [searchTerm, setSearchTerm] = useState('');
     const [isModalOpen, setIsModalOpen] = useState(false);
@@ -20,12 +21,14 @@ const DriversView: React.FC = () => {
     const fetchDrivers = async () => {
         setLoading(true);
         try {
-            const [dData, cData] = await Promise.all([
+            const [dData, cData, custData] = await Promise.all([
                 getDrivers(),
-                getChallans()
+                getChallans(),
+                getCustomers()
             ]);
             setDrivers(dData);
             setChallans(cData);
+            setAffiliates(custData.filter(c => c.source === CustomerSource.Affiliated));
         } catch (error) {
             console.error(error);
         } finally {
@@ -60,11 +63,12 @@ const DriversView: React.FC = () => {
             return;
         }
 
-        // Sanitize data: convert empty strings to null for date fields
+        // Sanitize data: convert empty strings to null for date and uuid fields
         const sanitizedData = {
             ...formData,
             cnic_expiry: formData.cnic_expiry || null,
             license_expiry: formData.license_expiry || null,
+            affiliated_id: formData.affiliated_id || null,
         };
 
         if (editingDriver) {
@@ -153,6 +157,7 @@ const DriversView: React.FC = () => {
 
                     const driverChallans = challans.filter(c => c.driver_id === driver.id && c.is_driver_liable && c.status === ChallanStatus.Unpaid);
                     const totalLiability = driverChallans.reduce((sum, c) => sum + c.amount, 0);
+                    const affiliate = affiliates.find(a => a.id === driver.affiliated_id);
 
                     return (
                         <div key={driver.id} className={`bg-white p-5 rounded-2xl shadow-sm border hover:shadow-md transition relative group pt-8 ${licenseStatus === 'expired' || cnicStatus === 'expired' || totalLiability > 0 ? 'border-red-200 bg-red-50/30' : licenseStatus === 'expiring_soon' || cnicStatus === 'expiring_soon' ? 'border-orange-200 bg-orange-50/30' : 'border-slate-100'}`}>
@@ -175,11 +180,16 @@ const DriversView: React.FC = () => {
                             <div className="flex justify-between items-start mb-3">
                                 <div>
                                     <h3 className="font-bold text-lg text-slate-800">{driver.name}</h3>
-                                    <div className="flex items-center gap-2">
+                                    <div className="flex items-center gap-2 flex-wrap">
                                         <p className="text-slate-500 text-sm font-mono">{driver.phone}</p>
                                         <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase ${STATUS_BADGES[driver.status as keyof typeof STATUS_BADGES]}`}>
                                             {driver.status}
                                         </span>
+                                        {affiliate && (
+                                            <span className="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase bg-purple-100 text-purple-700">
+                                                Affiliate: {affiliate.name}
+                                            </span>
+                                        )}
                                     </div>
                                     {(licenseStatus !== 'valid' || cnicStatus !== 'valid' || totalLiability > 0) && (
                                         <div className="flex flex-wrap gap-1 mt-2">
@@ -235,7 +245,7 @@ const DriversView: React.FC = () => {
                             <button onClick={() => setIsModalOpen(false)} className="text-slate-500 hover:text-slate-800 text-2xl leading-none cursor-pointer rounded-lg p-1 hover:bg-slate-200 transition">&times;</button>
                         </div>
                         <div className="p-6">
-                            <DriverForm onSave={handleSave} initialData={editingDriver || {}} />
+                            <DriverForm onSave={handleSave} initialData={editingDriver || {}} affiliates={affiliates} />
                         </div>
                     </div>
                 </div>
@@ -253,7 +263,7 @@ const DriversView: React.FC = () => {
     )
 }
 
-const DriverForm: React.FC<{ onSave: (data: any) => void, initialData: any }> = ({ onSave, initialData }) => {
+const DriverForm: React.FC<{ onSave: (data: any) => void, initialData: any, affiliates: Customer[] }> = ({ onSave, initialData, affiliates }) => {
     const [formData, setFormData] = useState({
         name: '',
         phone: '',
@@ -262,6 +272,7 @@ const DriverForm: React.FC<{ onSave: (data: any) => void, initialData: any }> = 
         license_expiry: '',
         license_no: '',
         status: 'Available',
+        affiliated_id: '',
         base_salary: '',
         internal_remarks: '',
         ...initialData
@@ -331,7 +342,7 @@ const DriverForm: React.FC<{ onSave: (data: any) => void, initialData: any }> = 
     };
 
     return (
-        <div className="space-y-4 overflow-y-auto max-h-[400px]">
+        <div className="space-y-4 overflow-y-auto max-h-100">
             <div>
                 <label className="block text-sm font-bold text-slate-700 mb-1">Full Name</label>
                 <input name="name" value={formData.name} onChange={handleChange} className="w-full p-2.5 border rounded-xl" required />
@@ -561,6 +572,15 @@ const DriverForm: React.FC<{ onSave: (data: any) => void, initialData: any }> = 
                         <option value="Available">Available</option>
                         <option value="On Trip">On Trip</option>
                         <option value="Inactive">Inactive</option>
+                    </select>
+                </div>
+                <div className="w-full">
+                    <label className="block text-sm font-bold text-slate-700 mb-1">Affiliate Partner</label>
+                    <select name="affiliated_id" value={formData.affiliated_id || ''} onChange={handleChange} className="w-full p-2.5 border rounded-xl bg-white">
+                        <option value="">None (Direct / In-House)</option>
+                        {affiliates.map(a => (
+                            <option key={a.id} value={a.id}>{a.name}</option>
+                        ))}
                     </select>
                 </div>
             </div>

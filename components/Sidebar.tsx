@@ -1,16 +1,19 @@
 import React from 'react';
 import { DashboardIcon, FleetIcon, TripIcon, FinanceIcon, MaintenanceIcon, LogoIcon, CloseIcon, SettingsIcon } from './icons';
+import { AppUser } from '../types';
 
-type View = 'dashboard' | 'fleet' | 'trips' | 'financials' | 'maintenance' | 'rentals' | 'customers' | 'affiliated' | 'drivers' | 'challans' | 'settings' | 'import' | 'roi';
+type View = 'dashboard' | 'fleet' | 'trips' | 'financials' | 'maintenance' | 'rentals' | 'customers' | 'affiliated' | 'drivers' | 'challans' | 'import' | 'roi' | 'users' | 'settings';
 
 interface SidebarProps {
   currentView: View;
   setCurrentView: (view: View) => void;
   isOpen: boolean;
   onClose: () => void;
+  currentUser: AppUser;
+  onLogout: () => void;
 }
 
-const Sidebar: React.FC<SidebarProps> = ({ currentView, setCurrentView, isOpen, onClose }) => {
+const Sidebar: React.FC<SidebarProps> = ({ currentView, setCurrentView, isOpen, onClose, currentUser, onLogout }) => {
   const navItems = [
     { id: 'dashboard', label: 'Dashboard', icon: <DashboardIcon /> },
     { id: 'fleet', label: 'Fleet Management', icon: <FleetIcon /> },
@@ -23,6 +26,7 @@ const Sidebar: React.FC<SidebarProps> = ({ currentView, setCurrentView, isOpen, 
     { id: 'drivers', label: 'Drivers', icon: <span className="font-bold text-lg">D</span> }, // Placeholder icon
     { id: 'challans', label: 'Traffic Challans', icon: <span className="font-bold text-lg">T</span> }, // Placeholder icon
     { id: 'import', label: 'Import Data', icon: <span className="font-bold text-lg">I</span> },
+    { id: 'users', label: 'Users', icon: <span className="font-bold text-lg">U</span> },
     { id: 'settings', label: 'Settings', icon: <SettingsIcon /> },
   ];
 
@@ -76,8 +80,20 @@ const Sidebar: React.FC<SidebarProps> = ({ currentView, setCurrentView, isOpen, 
             ))}
           </ul>
         </nav>
-        <div className="p-4 border-t">
-          <p className="text-xs text-slate-500 text-center">© 2024 FleetOps Inc.</p>
+        <div className="p-4 border-t space-y-3">
+          <div className="flex items-center justify-between bg-slate-50 px-3 py-2 rounded-lg">
+            <div className="min-w-0">
+              <p className="text-sm font-bold text-slate-800 truncate">{currentUser.name}</p>
+              <p className="text-[11px] font-semibold text-indigo-600 truncate">{currentUser.role}</p>
+            </div>
+            <button
+              onClick={onLogout}
+              className="text-xs font-bold text-red-600 hover:bg-red-50 px-2.5 py-1.5 rounded-lg cursor-pointer transition shrink-0"
+            >
+              Logout
+            </button>
+          </div>
+          <p className="text-xs text-slate-400 text-center">© 2024 FleetOps Inc.</p>
         </div>
       </aside>
     </>

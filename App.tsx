@@ -14,14 +14,39 @@ import DriversView from './views/DriversView';
 import SettingsView from './views/SettingsView';
 import ImportView from './views/ImportView';
 import VehicleROIView from './views/VehicleROIView';
+import UsersView from './views/UsersView';
+import LoginView from './views/LoginView';
+import { AppUser } from './types';
+import { getStoredSession, setStoredSession } from './services/auth';
 import { Toaster } from 'react-hot-toast';
 import { AIVoiceAssistant } from './components/AIVoiceAssistant';
 import { AIChatbot } from './components/AIChatbot';
-type View = 'dashboard' | 'fleet' | 'trips' | 'financials' | 'maintenance' | 'rentals' | 'customers' | 'affiliated' | 'drivers' | 'challans' | 'settings' | 'import' | 'roi';
+type View = 'dashboard' | 'fleet' | 'trips' | 'financials' | 'maintenance' | 'rentals' | 'customers' | 'affiliated' | 'drivers' | 'challans' | 'settings' | 'import' | 'roi' | 'users';
 
 const App: React.FC = () => {
+  const [currentUser, setCurrentUser] = useState<AppUser | null>(() => getStoredSession());
   const [currentView, setCurrentView] = useState<View>('dashboard');
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
+
+  const handleLogin = (user: AppUser) => {
+    setStoredSession(user);
+    setCurrentUser(user);
+  };
+
+  const handleLogout = () => {
+    setStoredSession(null);
+    setCurrentUser(null);
+    setCurrentView('dashboard');
+  };
+
+  if (!currentUser) {
+    return (
+      <>
+        <Toaster position="top-right" />
+        <LoginView onLogin={handleLogin} />
+      </>
+    );
+  }
 
   const renderView = () => {
     switch (currentView) {
@@ -51,6 +76,8 @@ const App: React.FC = () => {
         return <ImportView />;
       case 'roi':
         return <VehicleROIView />;
+      case 'users':
+        return <UsersView currentUser={currentUser} onCurrentUserUpdated={handleLogin} />;
       default:
         return <DashboardView setCurrentView={setCurrentView} />;
     }
@@ -64,6 +91,8 @@ const App: React.FC = () => {
         setCurrentView={setCurrentView}
         isOpen={isSidebarOpen}
         onClose={() => setIsSidebarOpen(false)}
+        currentUser={currentUser}
+        onLogout={handleLogout}
       />
 
       <div className="flex-1 flex flex-col min-w-0">

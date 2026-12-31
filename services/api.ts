@@ -17,6 +17,8 @@ import {
   Partner,
   PartnerTransaction,
   ForeignCurrencyReserve,
+  AppUser,
+  UserRole,
 } from "../types";
 import { TENANT_ID } from "../constants";
 import { supabase, supabaseAdmin } from "./supabaseClient";
@@ -1324,6 +1326,84 @@ export const updatePartnerTransaction = async (
 
 export const deletePartnerTransaction = async (id: string): Promise<void> => {
   const { error } = await supabase.from("partner_transactions").delete().eq("id", id);
+  if (error) throw new Error(error.message);
+};
+
+// --- USERS & AUTH ---
+
+const USER_COLUMNS = "id, tenant_id, name, username, role, is_active, created_at";
+
+export const loginUser = async (username: string, passwordHash: string): Promise<AppUser> => {
+  const { data, error } = await supabase
+    .from("app_users")
+    .select(`${USER_COLUMNS}, password_hash`)
+    .eq("tenant_id", TENANT_ID)
+    .ilike("username", username.trim())
+    .maybeSingle();
+
+  if (error) throw new Error(error.message);
+  if (!data || data.password_hash !== passwordHash) {
+    throw new Error("Invalid username or password");
+  }
+  if (!data.is_active) {
+    throw new Error("This account has been deactivated. Contact Master Admin.");
+  }
+
+  const { password_hash: _, ...user } = data;
+  return user as AppUser;
+};
+
+export const getUsers = async (): Promise<AppUser[]> => {
+  const { data, error } = await supabase
+    .from("app_users")
+    .select(USER_COLUMNS)
+    .eq("tenant_id", TENANT_ID)
+    .order("created_at", { ascending: true });
+  if (error) throw new Error(error.message);
+  return data as AppUser[];
+};
+
+export const createUser = async (user: {
+  name: string;
+  username: string;
+  password_hash: string;
+  role: UserRole;
+  is_active: boolean;
+}): Promise<AppUser> => {
+  const { data, error } = await supabase
+    .from("app_users")
+    .insert([{ ...user, username: user.username.trim(), tenant_id: TENANT_ID }])
+    .select(USER_COLUMNS)
+    .single();
+  if (error) throw new Error(error.message);
+  return data as AppUser;
+};
+
+export const updateUser = async (
+  id: string,
+  updates: Partial<{
+    name: string;
+    username: string;
+    password_hash: string;
+    role: UserRole;
+    is_active: boolean;
+  }>
+): Promise<AppUser> => {
+  const payload = updates.username
+    ? { ...updates, username: updates.username.trim() }
+    : updates;
+  const { data, error } = await supabase
+    .from("app_users")
+    .update(payload)
+    .eq("id", id)
+    .select(USER_COLUMNS)
+    .single();
+  if (error) throw new Error(error.message);
+  return data as AppUser;
+};
+
+export const deleteUser = async (id: string): Promise<void> => {
+  const { error } = await supabase.from("app_users").delete().eq("id", id);
   if (error) throw new Error(error.message);
 };
 

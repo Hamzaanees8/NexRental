@@ -63,11 +63,29 @@ export interface Driver {
   license_expiry?: string; // ISO date string
   status: 'Available' | 'On Trip' | 'Inactive';
   base_salary?: number;
+  affiliated_id?: string;
   internal_remarks?: string;
   img_cnic_front?: string;
   img_cnic_back?: string;
   img_license_front?: string;
   img_license_back?: string;
+}
+
+export enum UserRole {
+  MasterAdmin = 'Master Admin',
+  Admin = 'Admin',
+  Manager = 'Manager',
+  Staff = 'Staff'
+}
+
+export interface AppUser {
+  id: string;
+  tenant_id: string;
+  name: string;
+  username: string;
+  role: UserRole;
+  is_active: boolean;
+  created_at?: string;
 }
 
 export enum TripStatus {
