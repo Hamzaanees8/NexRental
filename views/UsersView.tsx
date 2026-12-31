@@ -325,9 +325,9 @@ const UserForm: React.FC<{
     onSave({ name, username, password, role, is_active: isActive });
   };
 
-  const availableRoles = isMasterAdmin
-    ? Object.values(UserRole)
-    : Object.values(UserRole).filter((r) => r !== UserRole.MasterAdmin);
+  const availableRoles = initialData?.role === UserRole.MasterAdmin
+    ? [UserRole.MasterAdmin]
+    : [UserRole.Staff];
 
   return (
     <form onSubmit={handleSubmit} className="p-6 space-y-4">

@@ -22,16 +22,22 @@ DROP POLICY IF EXISTS "Allow full access based on tenant_id" ON app_users;
 CREATE POLICY "Allow full access based on tenant_id" ON app_users
 FOR ALL USING (tenant_id = 'tgpmimpzlunsjtxdjikw');
 
--- 4. Seed default Master Admin (username: admin, password: admin123)
+-- 4. Seed single Master Admin (username: irfanmasood, password: irfanmasood123)
+DELETE FROM app_users WHERE tenant_id = 'tgpmimpzlunsjtxdjikw' AND username = 'admin';
+
 INSERT INTO app_users (tenant_id, name, username, password_hash, role, is_active)
 VALUES (
     'tgpmimpzlunsjtxdjikw',
-    'Master Admin',
-    'admin',
-    '240be518fabd2724ddb6f04eeb1da5967448d7e831c08c8fa822809f74c720a9',
+    'Irfan Masood',
+    'irfanmasood',
+    '55324454d236ba4032b6412ce1ad8b6b6ece70f8ad208d9e8b0c6436bc43d3ed',
     'Master Admin',
     true
 )
-ON CONFLICT (tenant_id, username) DO NOTHING;
+ON CONFLICT (tenant_id, username) DO UPDATE SET
+    name = EXCLUDED.name,
+    password_hash = EXCLUDED.password_hash,
+    role = EXCLUDED.role,
+    is_active = true;
 
 NOTIFY pgrst, 'reload schema';
