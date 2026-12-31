@@ -166,14 +166,17 @@ export const generateVoucher = async (
 export const getFinanceSummary = async (): Promise<FinancialSummary> => {
   const [
     { data: transactions, error: txError },
-    { data: allRentals, error: rentalError }
+    { data: allRentals, error: rentalError },
+    { data: allMaintenance, error: maintError }
   ] = await Promise.all([
     supabase.from("financial_transactions").select("*").eq("tenant_id", TENANT_ID),
-    supabase.from("rentals").select("*").eq("tenant_id", TENANT_ID)
+    supabase.from("rentals").select("*").eq("tenant_id", TENANT_ID),
+    supabase.from("maintenance_records").select("*").eq("tenant_id", TENANT_ID)
   ]);
 
   if (txError) throw new Error(txError.message);
   if (rentalError) throw new Error(rentalError.message);
+  if (maintError) throw new Error(maintError.message);
 
   const summary: FinancialSummary = {
     totalRevenue: 0,
@@ -184,8 +187,18 @@ export const getFinanceSummary = async (): Promise<FinancialSummary> => {
   const dailyMap: { [key: string]: { revenue: number; costs: number } } = {};
   const rentalMap = new Map((allRentals || []).map(r => [r.id, r]));
 
-  // Track which rentals already have an income transaction
+  // Track which rentals and maintenance records already have a transaction
   const txRentalIds = new Set(transactions?.filter(t => t.type === TransactionType.RentalIncome).map(t => t.rental_id));
+  const txMaintenanceIds = new Set(transactions?.filter(t => t.maintenance_id).map(t => t.maintenance_id));
+  const txExpenseKeys = new Set(
+    transactions
+      ?.filter(t => t.type === TransactionType.Expense && t.vehicle_id)
+      .map(t => {
+        const d = new Date(t.date);
+        const dateStr = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+        return `${t.vehicle_id}|${dateStr}|${t.amount}`;
+      }) || []
+  );
 
   transactions?.forEach((t) => {
     // Skip M-Tag transactions
@@ -246,6 +259,20 @@ export const getFinanceSummary = async (): Promise<FinancialSummary> => {
       summary.totalCosts += totalExpenses;
       dailyMap[dateStr].costs += totalExpenses;
     }
+  });
+
+  // Add costs from maintenance_records that don't already have a financial_transaction
+  allMaintenance?.forEach((m) => {
+    if (!m.cost || txMaintenanceIds.has(m.id)) return;
+    const d = new Date(m.date);
+    const dateStr = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    if (m.vehicle_id && txExpenseKeys.has(`${m.vehicle_id}|${dateStr}|${m.cost}`)) return;
+
+    if (!dailyMap[dateStr]) {
+      dailyMap[dateStr] = { revenue: 0, costs: 0 };
+    }
+    summary.totalCosts += m.cost;
+    dailyMap[dateStr].costs += m.cost;
   });
 
   summary.netProfit = summary.totalRevenue - summary.totalCosts;
