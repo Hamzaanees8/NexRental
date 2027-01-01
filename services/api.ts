@@ -171,7 +171,7 @@ export const generateVoucher = async (
     };
     const { error: transactionError } = await supabase
       .from("financial_transactions")
-      .insert([newTransaction]);
+      .insert([withCreatedBy(newTransaction)]);
     if (transactionError) throw new Error(transactionError.message);
   }
   return updatedTrip as Trip;
@@ -734,7 +734,7 @@ export const updateRental = async (
         vehicle_id: updated.vehicle_id
       };
       
-      await supabase.from("financial_transactions").insert([incomeTx]);
+      await supabase.from("financial_transactions").insert([withCreatedBy(incomeTx)]);
 
       // Create Expense Transaction (if exists)
       const totalExpenses = (updated.fuel_cost || 0) + 
@@ -754,7 +754,7 @@ export const updateRental = async (
           date: new Date().toISOString(),
           vehicle_id: updated.vehicle_id
         };
-        await supabase.from("financial_transactions").insert([expenseTx]);
+        await supabase.from("financial_transactions").insert([withCreatedBy(expenseTx)]);
       }
 
       // Automate M-Tag deduction upon rental settlement
@@ -937,7 +937,7 @@ export const completeRental = async (
 
   // 4. Create Financial Transaction (Income)
   await supabase.from("financial_transactions").insert([
-    {
+    withCreatedBy({
       tenant_id: TENANT_ID,
       rental_id: id,
       type: TxType.RentalIncome,
@@ -945,13 +945,13 @@ export const completeRental = async (
       description: `Rental Income: ${rental.id}`,
       date: new Date().toISOString(),
       vehicle_id: rental.vehicle_id,
-    },
+    }),
   ]);
 
   // 5. Log Expenses
   if (total_cost > 0) {
     await supabase.from("financial_transactions").insert([
-      {
+      withCreatedBy({
         tenant_id: TENANT_ID,
         rental_id: id,
         type: TxType.TripExpense,
@@ -959,7 +959,7 @@ export const completeRental = async (
         description: `Rental Expenses (Fuel: ${completionData.fuel_cost}, Toll: ${completionData.toll_cost}, Driver: ${completionData.driver_allowance})`,
         date: new Date().toISOString(),
         vehicle_id: rental.vehicle_id,
-      },
+      }),
     ]);
   }
 
@@ -999,7 +999,7 @@ export const updateMTagBalance = async (
 
   // 3. Log Transaction
   await supabase.from("financial_transactions").insert([
-    {
+    withCreatedBy({
       tenant_id: TENANT_ID,
       vehicle_id: vehicleId,
       rental_id: rentalId,
@@ -1009,7 +1009,7 @@ export const updateMTagBalance = async (
         ? `M-Tag Usage deduction for ${vehicle.license_plate}` 
         : `M-Tag Top-Up for vehicle ${vehicle.license_plate}`,
       date: date || new Date().toISOString(),
-    },
+    }),
   ]);
 
   return updatedVehicle as Vehicle;
