@@ -137,7 +137,7 @@ const App: React.FC = () => {
         {currentUser.role === UserRole.MasterAdmin && (
           <div className="bg-white border-b border-slate-200 px-4 md:px-8 py-2.5 flex flex-wrap items-center justify-between gap-3 shrink-0">
             <div className="text-xs font-semibold text-slate-500">
-              Master Admin — Filter &amp; assign records by user
+              Master Admin — Filter records by user
             </div>
             <div className="flex items-center gap-2">
               <label className="text-xs font-bold text-slate-600 uppercase tracking-wider">User:</label>

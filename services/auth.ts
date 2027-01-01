@@ -56,9 +56,5 @@ export function getEffectiveUserFilterId(): string | null {
 
 export function getEffectiveCreatedById(): string | null {
   const user = getStoredSession();
-  if (!user) return null;
-  if (user.role !== UserRole.MasterAdmin) {
-    return user.id;
-  }
-  return getSelectedUserFilter() || user.id;
+  return user?.id || null;
 }
