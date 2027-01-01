@@ -22,15 +22,28 @@ import {
 } from "../types";
 import { TENANT_ID } from "../constants";
 import { supabase, supabaseAdmin } from "./supabaseClient";
+import { getEffectiveUserFilterId, getEffectiveCreatedById } from "./auth";
+
+const applyUserFilter = <T,>(query: T): T => {
+  const filterUserId = getEffectiveUserFilterId();
+  return filterUserId ? (query as any).eq("created_by", filterUserId) : query;
+};
+
+const withCreatedBy = <T extends Record<string, any>>(record: T): T & { created_by?: string } => {
+  const userId = record.created_by || getEffectiveCreatedById();
+  return userId ? { ...record, created_by: userId } : record;
+};
 
 // --- API FUNCTIONS ---
 
 // Fleet Management
 export const getVehicles = async (): Promise<Vehicle[]> => {
-  const { data, error } = await supabase
-    .from("vehicles")
-    .select("*")
-    .eq("tenant_id", TENANT_ID);
+  const { data, error } = await applyUserFilter(
+    supabase
+      .from("vehicles")
+      .select("*")
+      .eq("tenant_id", TENANT_ID)
+  );
   if (error) throw new Error(error.message);
   return data as Vehicle[];
 };
@@ -50,7 +63,7 @@ export const createVehicle = async (
 ): Promise<Vehicle> => {
   const { data, error } = await supabase
     .from("vehicles")
-    .insert([{ ...vehicleData, tenant_id: TENANT_ID }])
+    .insert([withCreatedBy({ ...vehicleData, tenant_id: TENANT_ID })])
     .select();
   if (error) throw new Error(error.message);
   return data[0] as Vehicle;
@@ -79,10 +92,12 @@ export const deleteVehicle = async (id: string): Promise<void> => {
 
 // Trip Management
 export const getTrips = async (): Promise<Trip[]> => {
-  const { data, error } = await supabase
-    .from("trips")
-    .select("*")
-    .eq("tenant_id", TENANT_ID);
+  const { data, error } = await applyUserFilter(
+    supabase
+      .from("trips")
+      .select("*")
+      .eq("tenant_id", TENANT_ID)
+  );
   if (error) throw new Error(error.message);
   return data as Trip[];
 };
@@ -103,7 +118,7 @@ export const createTrip = async (
   const { data, error } = await supabase
     .from("trips")
     .insert([
-      { ...tripData, tenant_id: TENANT_ID, status: TripStatus.Scheduled },
+      withCreatedBy({ ...tripData, tenant_id: TENANT_ID, status: TripStatus.Scheduled }),
     ])
     .select();
   if (error) throw new Error(error.message);
@@ -169,9 +184,9 @@ export const getFinanceSummary = async (): Promise<FinancialSummary> => {
     { data: allRentals, error: rentalError },
     { data: allMaintenance, error: maintError }
   ] = await Promise.all([
-    supabase.from("financial_transactions").select("*").eq("tenant_id", TENANT_ID),
-    supabase.from("rentals").select("*").eq("tenant_id", TENANT_ID),
-    supabase.from("maintenance_records").select("*").eq("tenant_id", TENANT_ID)
+    applyUserFilter(supabase.from("financial_transactions").select("*").eq("tenant_id", TENANT_ID)),
+    applyUserFilter(supabase.from("rentals").select("*").eq("tenant_id", TENANT_ID)),
+    applyUserFilter(supabase.from("maintenance_records").select("*").eq("tenant_id", TENANT_ID))
   ]);
 
   if (txError) throw new Error(txError.message);
@@ -289,10 +304,12 @@ export const getFinanceSummary = async (): Promise<FinancialSummary> => {
 };
 
 export const getTransactions = async (): Promise<Transaction[]> => {
-  const { data, error } = await supabase
-    .from("financial_transactions")
-    .select("*")
-    .eq("tenant_id", TENANT_ID);
+  const { data, error } = await applyUserFilter(
+    supabase
+      .from("financial_transactions")
+      .select("*")
+      .eq("tenant_id", TENANT_ID)
+  );
   if (error) throw new Error(error.message);
   return data as Transaction[];
 };
@@ -376,11 +393,11 @@ export const deleteTransaction = async (id: string): Promise<void> => {
 export const createExpense = async (
   expenseData: Omit<Transaction, "id" | "tenant_id" | "type">
 ): Promise<Transaction> => {
-  const newExpense = {
+  const newExpense = withCreatedBy({
     ...expenseData,
     tenant_id: TENANT_ID,
     type: TransactionType.Expense,
-  };
+  });
   const { data, error } = await supabase
     .from("financial_transactions")
     .insert([newExpense])
@@ -392,11 +409,11 @@ export const createExpense = async (
 export const createPrivateHire = async (
   hireData: Omit<Transaction, "id" | "tenant_id" | "type">
 ): Promise<Transaction> => {
-  const newHire = {
+  const newHire = withCreatedBy({
     ...hireData,
     tenant_id: TENANT_ID,
     type: TransactionType.PrivateHire,
-  };
+  });
   const { data, error } = await supabase
     .from("financial_transactions")
     .insert([newHire])
@@ -407,10 +424,12 @@ export const createPrivateHire = async (
 
 // Maintenance
 export const getMaintenanceHistory = async (): Promise<MaintenanceRecord[]> => {
-  const { data, error } = await supabase
-    .from("maintenance_records")
-    .select("*")
-    .eq("tenant_id", TENANT_ID);
+  const { data, error } = await applyUserFilter(
+    supabase
+      .from("maintenance_records")
+      .select("*")
+      .eq("tenant_id", TENANT_ID)
+  );
   if (error) throw new Error(error.message);
   return data as MaintenanceRecord[];
 };
@@ -506,10 +525,10 @@ export const deleteMaintenanceRecord = async (id: string): Promise<void> => {
 export const createMaintenanceRecord = async (
   recordData: Omit<MaintenanceRecord, "id" | "tenant_id">
 ): Promise<MaintenanceRecord> => {
-  const newRecord = {
+  const newRecord = withCreatedBy({
     ...recordData,
     tenant_id: TENANT_ID,
-  };
+  });
   const { data, error } = await supabase
     .from("maintenance_records")
     .insert([newRecord])
@@ -557,10 +576,12 @@ import {
 } from "../types";
 
 export const getCustomers = async (): Promise<Customer[]> => {
-  const { data, error } = await supabase
-    .from("customers")
-    .select("*")
-    .eq("tenant_id", TENANT_ID);
+  const { data, error } = await applyUserFilter(
+    supabase
+      .from("customers")
+      .select("*")
+      .eq("tenant_id", TENANT_ID)
+  );
   if (error) throw new Error(error.message);
   return data as Customer[];
 };
@@ -570,7 +591,7 @@ export const createCustomer = async (
 ): Promise<Customer> => {
   const { data, error } = await supabase
     .from("customers")
-    .insert([{ ...customer, tenant_id: TENANT_ID }])
+    .insert([withCreatedBy({ ...customer, tenant_id: TENANT_ID })])
     .select();
   if (error) throw new Error(error.message);
   return data[0] as Customer;
@@ -599,10 +620,12 @@ export const deleteCustomer = async (id: string): Promise<void> => {
 
 // Drivers
 export const getDrivers = async (): Promise<Driver[]> => {
-  const { data, error } = await supabase
-    .from("drivers")
-    .select("*")
-    .eq("tenant_id", TENANT_ID);
+  const { data, error } = await applyUserFilter(
+    supabase
+      .from("drivers")
+      .select("*")
+      .eq("tenant_id", TENANT_ID)
+  );
   if (error) throw new Error(error.message);
   return data as Driver[];
 };
@@ -612,7 +635,7 @@ export const createDriver = async (
 ): Promise<Driver> => {
   const { data, error } = await supabase
     .from("drivers")
-    .insert([{ ...driver, tenant_id: TENANT_ID }])
+    .insert([withCreatedBy({ ...driver, tenant_id: TENANT_ID })])
     .select();
   if (error) throw new Error(error.message);
   return data[0] as Driver;
@@ -641,10 +664,12 @@ export const deleteDriver = async (id: string): Promise<void> => {
 
 // Rentals
 export const getRentals = async (): Promise<Rental[]> => {
-  const { data, error } = await supabase
-    .from("rentals")
-    .select("*")
-    .eq("tenant_id", TENANT_ID);
+  const { data, error } = await applyUserFilter(
+    supabase
+      .from("rentals")
+      .select("*")
+      .eq("tenant_id", TENANT_ID)
+  );
   if (error) throw new Error(error.message);
   return data as Rental[];
 };
@@ -655,11 +680,11 @@ export const createRental = async (
   const { data, error } = await supabase
     .from("rentals")
     .insert([
-      {
+      withCreatedBy({
         status: RentalStatus.Reserved,
         ...rental,
         tenant_id: TENANT_ID,
-      },
+      }),
     ])
     .select();
   if (error) throw new Error(error.message);
@@ -1141,10 +1166,12 @@ export const uploadFile = async (bucket: string, path: string, file: File): Prom
 // --- PARTNERS ---
 
 export const getPartners = async (): Promise<Partner[]> => {
-  const { data, error } = await supabase
-    .from("partners")
-    .select("*")
-    .eq("tenant_id", TENANT_ID);
+  const { data, error } = await applyUserFilter(
+    supabase
+      .from("partners")
+      .select("*")
+      .eq("tenant_id", TENANT_ID)
+  );
   if (error) throw new Error(error.message);
   return data as Partner[];
 };
@@ -1154,7 +1181,7 @@ export const createPartner = async (
 ): Promise<Partner> => {
   const { data, error } = await supabase
     .from("partners")
-    .insert([{ ...partner, tenant_id: TENANT_ID }])
+    .insert([withCreatedBy({ ...partner, tenant_id: TENANT_ID })])
     .select();
   if (error) throw new Error(error.message);
   return data[0] as Partner;
@@ -1168,10 +1195,12 @@ export const deletePartner = async (id: string): Promise<void> => {
 // --- FOREIGN CURRENCY RESERVES ---
 
 export const getForeignCurrencyReserves = async (): Promise<ForeignCurrencyReserve[]> => {
-  const { data, error } = await supabase
-    .from("foreign_currency_reserves")
-    .select("*")
-    .eq("tenant_id", TENANT_ID);
+  const { data, error } = await applyUserFilter(
+    supabase
+      .from("foreign_currency_reserves")
+      .select("*")
+      .eq("tenant_id", TENANT_ID)
+  );
   if (error) throw new Error(error.message);
   return data as ForeignCurrencyReserve[];
 };
@@ -1192,10 +1221,12 @@ export const updateForeignCurrencyReserve = async (
 // --- PARTNER TRANSACTIONS ---
 
 export const getPartnerTransactions = async (): Promise<PartnerTransaction[]> => {
-  const { data, error } = await supabase
-    .from("partner_transactions")
-    .select("*")
-    .eq("tenant_id", TENANT_ID);
+  const { data, error } = await applyUserFilter(
+    supabase
+      .from("partner_transactions")
+      .select("*")
+      .eq("tenant_id", TENANT_ID)
+  );
   if (error) throw new Error(error.message);
   return data as PartnerTransaction[];
 };
@@ -1203,10 +1234,12 @@ export const getPartnerTransactions = async (): Promise<PartnerTransaction[]> =>
 // --- CHALLANS ---
 
 export const getChallans = async (): Promise<Challan[]> => {
-  const { data, error } = await supabase
-    .from("challans")
-    .select("*")
-    .eq("tenant_id", TENANT_ID);
+  const { data, error } = await applyUserFilter(
+    supabase
+      .from("challans")
+      .select("*")
+      .eq("tenant_id", TENANT_ID)
+  );
   
   // If the table doesn't exist yet, gracefully return empty array
   if (error && error.code === 'PGRST205') return [];
@@ -1220,7 +1253,7 @@ export const createChallan = async (
 ): Promise<Challan> => {
   const { data, error } = await supabase
     .from("challans")
-    .insert([{ ...challan, tenant_id: TENANT_ID }])
+    .insert([withCreatedBy({ ...challan, tenant_id: TENANT_ID })])
     .select();
   if (error) throw new Error(error.message);
 
@@ -1332,7 +1365,7 @@ export const createPartnerTransaction = async (
 ): Promise<PartnerTransaction> => {
   const { data, error } = await supabase
     .from("partner_transactions")
-    .insert([{ ...transaction, tenant_id: TENANT_ID }])
+    .insert([withCreatedBy({ ...transaction, tenant_id: TENANT_ID })])
     .select();
   if (error) throw new Error(error.message);
   return data[0] as PartnerTransaction;
@@ -1439,7 +1472,7 @@ export const deleteUser = async (id: string): Promise<void> => {
 export const bulkCreateVehicles = async (vehicles: Omit<Vehicle, "id" | "tenant_id">[]): Promise<Vehicle[]> => {
   const { data, error } = await supabase
     .from("vehicles")
-    .insert(vehicles.map(v => ({ ...v, tenant_id: TENANT_ID })))
+    .insert(vehicles.map(v => withCreatedBy({ ...v, tenant_id: TENANT_ID })))
     .select();
   if (error) throw new Error(error.message);
   return data as Vehicle[];
@@ -1448,7 +1481,7 @@ export const bulkCreateVehicles = async (vehicles: Omit<Vehicle, "id" | "tenant_
 export const bulkCreateCustomers = async (customers: Omit<Customer, "id" | "tenant_id">[]): Promise<Customer[]> => {
   const { data, error } = await supabase
     .from("customers")
-    .insert(customers.map(c => ({ ...c, tenant_id: TENANT_ID })))
+    .insert(customers.map(c => withCreatedBy({ ...c, tenant_id: TENANT_ID })))
     .select();
   if (error) throw new Error(error.message);
   return data as Customer[];
@@ -1457,7 +1490,7 @@ export const bulkCreateCustomers = async (customers: Omit<Customer, "id" | "tena
 export const bulkCreateDrivers = async (drivers: Omit<Driver, "id" | "tenant_id">[]): Promise<Driver[]> => {
   const { data, error } = await supabase
     .from("drivers")
-    .insert(drivers.map(d => ({ ...d, tenant_id: TENANT_ID })))
+    .insert(drivers.map(d => withCreatedBy({ ...d, tenant_id: TENANT_ID })))
     .select();
   if (error) throw new Error(error.message);
   return data as Driver[];
@@ -1486,7 +1519,7 @@ export const bulkCreateRentals = async (rentals: Omit<Rental, "id" | "tenant_id"
 
   const { data, error } = await supabase
     .from("rentals")
-    .insert(toInsert.map(r => ({ ...r, tenant_id: TENANT_ID })))
+    .insert(toInsert.map(r => withCreatedBy({ ...r, tenant_id: TENANT_ID })))
     .select();
   if (error) throw new Error(error.message);
   return data as Rental[];
@@ -1512,7 +1545,7 @@ export const bulkCreateMaintenance = async (records: Omit<MaintenanceRecord, "id
 
   const { data, error } = await supabase
     .from("maintenance_records")
-    .insert(toInsert.map(r => ({ ...r, tenant_id: TENANT_ID })))
+    .insert(toInsert.map(r => withCreatedBy({ ...r, tenant_id: TENANT_ID })))
     .select();
   if (error) throw new Error(error.message);
   return data as MaintenanceRecord[];
@@ -1521,7 +1554,7 @@ export const bulkCreateMaintenance = async (records: Omit<MaintenanceRecord, "id
 export const bulkCreatePartnerTransactions = async (transactions: Omit<PartnerTransaction, "id" | "tenant_id" | "created_at">[]): Promise<PartnerTransaction[]> => {
   const { data, error } = await supabase
     .from("partner_transactions")
-    .insert(transactions.map(t => ({ ...t, tenant_id: TENANT_ID })))
+    .insert(transactions.map(t => withCreatedBy({ ...t, tenant_id: TENANT_ID })))
     .select();
   if (error) throw new Error(error.message);
   return data as PartnerTransaction[];

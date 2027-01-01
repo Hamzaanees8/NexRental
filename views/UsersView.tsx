@@ -13,9 +13,7 @@ interface UsersViewProps {
 
 const ROLE_BADGES: Record<UserRole, string> = {
   [UserRole.MasterAdmin]: 'bg-purple-100 text-purple-700 border border-purple-200',
-  [UserRole.Admin]: 'bg-indigo-100 text-indigo-700 border border-indigo-200',
-  [UserRole.Manager]: 'bg-amber-100 text-amber-700 border border-amber-200',
-  [UserRole.Staff]: 'bg-slate-100 text-slate-700 border border-slate-200',
+  [UserRole.User]: 'bg-slate-100 text-slate-700 border border-slate-200',
 };
 
 const UsersView: React.FC<UsersViewProps> = ({ currentUser, onCurrentUserUpdated }) => {
@@ -30,7 +28,7 @@ const UsersView: React.FC<UsersViewProps> = ({ currentUser, onCurrentUserUpdated
   });
 
   const isMasterAdmin = currentUser.role === UserRole.MasterAdmin;
-  const canManageUsers = currentUser.role === UserRole.MasterAdmin || currentUser.role === UserRole.Admin;
+  const canManageUsers = isMasterAdmin;
 
   const fetchUsers = async () => {
     setLoading(true);
@@ -217,7 +215,7 @@ const UsersView: React.FC<UsersViewProps> = ({ currentUser, onCurrentUserUpdated
                     </td>
                     <td className="py-4 px-5 font-mono text-slate-600">{user.username}</td>
                     <td className="py-4 px-5">
-                      <span className={`px-2.5 py-1 rounded-full text-xs font-bold ${ROLE_BADGES[user.role] || ROLE_BADGES[UserRole.Staff]}`}>
+                      <span className={`px-2.5 py-1 rounded-full text-xs font-bold ${ROLE_BADGES[user.role] || ROLE_BADGES[UserRole.User]}`}>
                         {user.role}
                       </span>
                     </td>
@@ -317,7 +315,7 @@ const UserForm: React.FC<{
   const [name, setName] = useState(initialData?.name || '');
   const [username, setUsername] = useState(initialData?.username || '');
   const [password, setPassword] = useState('');
-  const [role, setRole] = useState<UserRole>(initialData?.role || UserRole.Staff);
+  const [role, setRole] = useState<UserRole>(initialData?.role || UserRole.User);
   const [isActive, setIsActive] = useState<boolean>(initialData?.is_active ?? true);
 
   const handleSubmit = (e: React.FormEvent) => {
@@ -327,7 +325,7 @@ const UserForm: React.FC<{
 
   const availableRoles = initialData?.role === UserRole.MasterAdmin
     ? [UserRole.MasterAdmin]
-    : [UserRole.Staff];
+    : [UserRole.User];
 
   return (
     <form onSubmit={handleSubmit} className="p-6 space-y-4">

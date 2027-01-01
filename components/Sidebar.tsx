@@ -1,6 +1,6 @@
 import React from 'react';
 import { DashboardIcon, FleetIcon, TripIcon, FinanceIcon, MaintenanceIcon, LogoIcon, CloseIcon, SettingsIcon } from './icons';
-import { AppUser } from '../types';
+import { AppUser, UserRole } from '../types';
 
 type View = 'dashboard' | 'fleet' | 'trips' | 'financials' | 'maintenance' | 'rentals' | 'customers' | 'affiliated' | 'drivers' | 'challans' | 'import' | 'roi' | 'users' | 'settings';
 
@@ -26,7 +26,9 @@ const Sidebar: React.FC<SidebarProps> = ({ currentView, setCurrentView, isOpen, 
     { id: 'drivers', label: 'Drivers', icon: <span className="font-bold text-lg">D</span> }, // Placeholder icon
     { id: 'challans', label: 'Traffic Challans', icon: <span className="font-bold text-lg">T</span> }, // Placeholder icon
     { id: 'import', label: 'Import Data', icon: <span className="font-bold text-lg">I</span> },
-    { id: 'users', label: 'Users', icon: <span className="font-bold text-lg">U</span> },
+    ...(currentUser.role === UserRole.MasterAdmin
+      ? [{ id: 'users', label: 'Users', icon: <span className="font-bold text-lg">U</span> }]
+      : []),
     { id: 'settings', label: 'Settings', icon: <SettingsIcon /> },
   ];
 

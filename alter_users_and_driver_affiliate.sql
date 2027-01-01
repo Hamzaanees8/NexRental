@@ -9,7 +9,7 @@ CREATE TABLE IF NOT EXISTS app_users (
     name TEXT NOT NULL,
     username TEXT NOT NULL,
     password_hash TEXT NOT NULL,
-    role TEXT NOT NULL DEFAULT 'Staff', -- 'Master Admin' | 'Admin' | 'Manager' | 'Staff'
+    role TEXT NOT NULL DEFAULT 'User', -- 'Master Admin' | 'User'
     is_active BOOLEAN NOT NULL DEFAULT true,
     created_at TIMESTAMPTZ DEFAULT NOW(),
     UNIQUE (tenant_id, username)

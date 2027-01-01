@@ -1,6 +1,7 @@
-import { AppUser } from '../types';
+import { AppUser, UserRole } from '../types';
 
 const SESSION_KEY = 'fleetops_user_session';
+const USER_FILTER_KEY = 'fleetops_master_user_filter';
 
 export async function hashPassword(password: string): Promise<string> {
   const data = new TextEncoder().encode(password);
@@ -24,5 +25,40 @@ export function setStoredSession(user: AppUser | null): void {
     localStorage.setItem(SESSION_KEY, JSON.stringify(user));
   } else {
     localStorage.removeItem(SESSION_KEY);
+    localStorage.removeItem(USER_FILTER_KEY);
   }
+}
+
+export function getSelectedUserFilter(): string | null {
+  try {
+    return localStorage.getItem(USER_FILTER_KEY) || null;
+  } catch {
+    return null;
+  }
+}
+
+export function setSelectedUserFilter(userId: string | null): void {
+  if (userId) {
+    localStorage.setItem(USER_FILTER_KEY, userId);
+  } else {
+    localStorage.removeItem(USER_FILTER_KEY);
+  }
+}
+
+export function getEffectiveUserFilterId(): string | null {
+  const user = getStoredSession();
+  if (!user) return null;
+  if (user.role !== UserRole.MasterAdmin) {
+    return user.id;
+  }
+  return getSelectedUserFilter();
+}
+
+export function getEffectiveCreatedById(): string | null {
+  const user = getStoredSession();
+  if (!user) return null;
+  if (user.role !== UserRole.MasterAdmin) {
+    return user.id;
+  }
+  return getSelectedUserFilter() || user.id;
 }

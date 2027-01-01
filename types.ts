@@ -73,9 +73,7 @@ export interface Driver {
 
 export enum UserRole {
   MasterAdmin = 'Master Admin',
-  Admin = 'Admin',
-  Manager = 'Manager',
-  Staff = 'Staff'
+  User = 'User'
 }
 
 export interface AppUser {
