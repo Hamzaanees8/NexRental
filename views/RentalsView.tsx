@@ -30,6 +30,12 @@ const RentalsView: React.FC = () => {
     const [selectedRental, setSelectedRental] = useState<Rental | null>(null);
     const [deleteConfirmation, setDeleteConfirmation] = useState<{ isOpen: boolean, rentalId: string | null }>({ isOpen: false, rentalId: null });
 
+    // Filters & Pagination
+    const [filterVehicleId, setFilterVehicleId] = useState<string>('');
+    const [filterDriverId, setFilterDriverId] = useState<string>('');
+    const [currentPage, setCurrentPage] = useState<number>(1);
+    const [pageSize, setPageSize] = useState<number>(9);
+
     // File Upload State
     const [files, setFiles] = useState<{
         self_drive_license_front?: File,
@@ -336,6 +342,17 @@ const RentalsView: React.FC = () => {
 
     const availableDrivers = drivers.filter(d => d.status === 'Available' || d.id === formData.driver_id);
 
+    const filteredRentals = rentals.filter((r) => {
+        if (filterVehicleId && r.vehicle_id !== filterVehicleId) return false;
+        if (filterDriverId && r.driver_id !== filterDriverId) return false;
+        return true;
+    });
+
+    const totalPages = Math.max(1, Math.ceil(filteredRentals.length / pageSize));
+    const safePage = Math.min(currentPage, totalPages);
+    const startIndex = (safePage - 1) * pageSize;
+    const paginatedRentals = filteredRentals.slice(startIndex, startIndex + pageSize);
+
     return (
         <div className="space-y-6 max-w-5xl mx-auto pb-20 px-4">
             <header className="flex justify-between items-center sticky top-0 bg-slate-50 z-10 py-4 shadow-sm px-4 rounded-xl">
@@ -354,8 +371,76 @@ const RentalsView: React.FC = () => {
             </header>
 
             {viewMode === 'list' && (
+                <>
+                {/* Filters */}
+                <div className="bg-white p-4 rounded-xl shadow-sm border border-slate-100 flex flex-wrap items-center justify-between gap-3">
+                    <div className="flex flex-wrap items-center gap-3">
+                        <div className="flex items-center gap-2 px-3 py-1.5 bg-slate-50 rounded-lg border border-slate-200">
+                            <span className="text-xs font-bold text-slate-500 uppercase">Car</span>
+                            <select
+                                value={filterVehicleId}
+                                onChange={(e) => {
+                                    setFilterVehicleId(e.target.value);
+                                    setCurrentPage(1);
+                                }}
+                                className="bg-transparent text-sm font-semibold text-slate-700 outline-none cursor-pointer"
+                            >
+                                <option value="">All Cars</option>
+                                {vehicles.map((v) => (
+                                    <option key={v.id} value={v.id}>
+                                        {v.license_plate}{v.make_model ? ` (${v.make_model})` : ''}
+                                    </option>
+                                ))}
+                            </select>
+                        </div>
+
+                        <div className="flex items-center gap-2 px-3 py-1.5 bg-slate-50 rounded-lg border border-slate-200">
+                            <span className="text-xs font-bold text-slate-500 uppercase">Driver</span>
+                            <select
+                                value={filterDriverId}
+                                onChange={(e) => {
+                                    setFilterDriverId(e.target.value);
+                                    setCurrentPage(1);
+                                }}
+                                className="bg-transparent text-sm font-semibold text-slate-700 outline-none cursor-pointer"
+                            >
+                                <option value="">All Drivers</option>
+                                {drivers.map((d) => (
+                                    <option key={d.id} value={d.id}>
+                                        {d.name}
+                                    </option>
+                                ))}
+                            </select>
+                        </div>
+
+                        {(filterVehicleId || filterDriverId) && (
+                            <button
+                                onClick={() => {
+                                    setFilterVehicleId('');
+                                    setFilterDriverId('');
+                                    setCurrentPage(1);
+                                }}
+                                className="px-3 py-1.5 text-xs font-bold text-slate-600 hover:text-blue-600 hover:bg-slate-100 rounded-lg cursor-pointer transition"
+                            >
+                                Clear Filters
+                            </button>
+                        )}
+                    </div>
+
+                    <div className="text-xs font-semibold text-slate-500">
+                        {filteredRentals.length === 0
+                            ? '0 rentals'
+                            : `Showing ${startIndex + 1}-${Math.min(startIndex + pageSize, filteredRentals.length)} of ${filteredRentals.length}`}
+                    </div>
+                </div>
+
+                {paginatedRentals.length === 0 ? (
+                    <div className="bg-white p-10 rounded-xl border border-slate-100 text-center text-slate-400">
+                        No rentals match the selected filters.
+                    </div>
+                ) : (
                 <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                    {rentals.map(rental => {
+                    {paginatedRentals.map(rental => {
                         const customer = customers.find(c => c.id === rental.customer_id);
                         const affiliate = customers.find(c => c.id === rental.affiliated_id);
                         const displayName = customer?.name || affiliate?.name || 'Unknown';
@@ -418,6 +503,50 @@ const RentalsView: React.FC = () => {
                         )
                     })}
                 </div>
+                )}
+
+                {/* Pagination */}
+                {filteredRentals.length > 0 && (
+                    <div className="bg-white p-4 rounded-xl shadow-sm border border-slate-100 flex flex-wrap items-center justify-between gap-4">
+                        <div className="flex items-center gap-2 text-xs font-semibold text-slate-500">
+                            <span>Per page:</span>
+                            <select
+                                value={pageSize}
+                                onChange={(e) => {
+                                    setPageSize(Number(e.target.value));
+                                    setCurrentPage(1);
+                                }}
+                                className="bg-slate-50 border border-slate-200 rounded-lg px-2 py-1 text-slate-700 font-bold outline-none cursor-pointer"
+                            >
+                                <option value={9}>9</option>
+                                <option value={18}>18</option>
+                                <option value={30}>30</option>
+                                <option value={50}>50</option>
+                            </select>
+                        </div>
+
+                        <div className="flex items-center gap-2">
+                            <button
+                                onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+                                disabled={safePage <= 1}
+                                className="px-3 py-1.5 text-sm font-bold rounded-lg border border-slate-200 text-slate-700 hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer transition"
+                            >
+                                Previous
+                            </button>
+                            <span className="text-sm font-semibold text-slate-600 px-2">
+                                Page {safePage} of {totalPages}
+                            </span>
+                            <button
+                                onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
+                                disabled={safePage >= totalPages}
+                                className="px-3 py-1.5 text-sm font-bold rounded-lg border border-slate-200 text-slate-700 hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer transition"
+                            >
+                                Next
+                            </button>
+                        </div>
+                    </div>
+                )}
+                </>
             )}
 
             {viewMode === 'create' && (
